@@ -22,7 +22,7 @@ files (548 MB), which `scripts/get_models.py` downloads and checks.
 
 ```sh
 brew install python@3.12 ffmpeg whisper-cpp
-git clone <repo URL> ~/Desktop/yosh-content-intelligence
+git clone https://github.com/josholakanmi/yosh-content-intelligence.git ~/Desktop/yosh-content-intelligence
 cd ~/Desktop/yosh-content-intelligence
 python3.12 -m venv .venv
 .venv/bin/pip install -r requirements-dev.txt
@@ -34,7 +34,7 @@ python3.12 -m venv .venv
 
 ```powershell
 winget install Python.Python.3.12 Gyan.FFmpeg Git.Git
-git clone <repo URL> $HOME\yosh-content-intelligence
+git clone https://github.com/josholakanmi/yosh-content-intelligence.git $HOME\yosh-content-intelligence
 cd $HOME\yosh-content-intelligence
 py -3.12 -m venv .venv
 .venv\Scripts\python -m pip install -r requirements.txt
