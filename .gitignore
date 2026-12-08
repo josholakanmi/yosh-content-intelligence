@@ -1,0 +1,11 @@
+.venv/
+instance/
+exports/
+inbox/
+__pycache__/
+.pytest_cache/
+.env
+models/
+.DS_Store
+.mcp.json
+*.part

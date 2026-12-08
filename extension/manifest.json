@@ -1,0 +1,17 @@
+{
+  "manifest_version": 3,
+  "name": "Yosh Content Intelligence",
+  "version": "1.0.0",
+  "description": "Shares one tab you choose with your local Yosh Content Intelligence server, so your assistant can read that post's public engagement.",
+  "minimum_chrome_version": "116",
+  "permissions": ["activeTab", "scripting", "storage", "alarms"],
+  "host_permissions": [
+    "https://*.youtube.com/*",
+    "https://*.tiktok.com/*",
+    "https://*.instagram.com/*",
+    "https://*.facebook.com/*",
+    "http://127.0.0.1/*"
+  ],
+  "background": { "service_worker": "background.js" },
+  "action": { "default_popup": "popup.html", "default_title": "Yosh: share this tab" }
+}

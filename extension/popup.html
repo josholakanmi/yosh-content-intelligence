@@ -1,0 +1,37 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<style>
+  body { font: 13px/1.4 -apple-system, system-ui, sans-serif; width: 300px; margin: 12px; color: #1d1d1f; }
+  h1 { font-size: 14px; margin: 0 0 8px; }
+  p { margin: 6px 0; }
+  .muted { color: #6e6e73; }
+  .tab { background: #f2f2f4; border-radius: 6px; padding: 6px 8px; word-break: break-all; }
+  button { font: inherit; padding: 6px 10px; border-radius: 6px; border: 1px solid #c7c7cc; background: #fff; cursor: pointer; }
+  button.primary { background: #1d1d1f; color: #fff; border-color: #1d1d1f; }
+  input { font: inherit; width: 100%; box-sizing: border-box; padding: 5px; margin: 4px 0; }
+  .row { display: flex; gap: 6px; margin-top: 8px; }
+  .status { font-weight: 600; }
+  details { margin-top: 10px; }
+</style>
+</head>
+<body>
+  <h1>Yosh Content Intelligence</h1>
+  <p>Status: <span id="status" class="status">…</span></p>
+  <div id="shared"></div>
+  <div class="row">
+    <button id="use" class="primary">Use this tab</button>
+    <button id="stop">Stop sharing</button>
+  </div>
+  <p class="muted">Only the tab you choose here can be read, and only when your assistant asks. Nothing is clicked or posted.</p>
+  <details id="pairing">
+    <summary>Pairing</summary>
+    <p class="muted">Get the code on this Mac with:<br><code>.venv/bin/python -m yci.bridge pair</code></p>
+    <input id="token" type="password" placeholder="Pairing code" autocomplete="off">
+    <input id="port" type="number" min="1" max="65535" value="8766">
+    <button id="save">Save</button>
+  </details>
+  <script src="popup.js"></script>
+</body>
+</html>
