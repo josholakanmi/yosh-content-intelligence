@@ -15,8 +15,8 @@ from yci.service import Service
 from yci.tools import find
 from yci.transcribe import transcribe
 
-DEFAULTS = Settings()
-HAVE_STT = bool(find("whisper-cli")) and DEFAULTS.whisper_model.is_file() \
+DEFAULTS = Settings.from_env()
+HAVE_STT = bool(find(DEFAULTS.whisper_cli)) and DEFAULTS.whisper_model.is_file() \
     and DEFAULTS.vad_model.is_file()
 needs_stt = pytest.mark.skipif(not HAVE_STT, reason="whisper-cli or models not installed")
 
@@ -25,22 +25,27 @@ SENTENCE = ("Welcome to Yosh Studio. Today we test transcription. The quick brow
 
 
 def ffmpeg(*args):
-    subprocess.run(["ffmpeg", "-v", "error", "-y", *args], check=True)
+    subprocess.run(["ffmpeg", "-v", "error", "-y", *args], check=True, timeout=45)
 
 
 @pytest.fixture(scope="session")
 def stt_dir(media_dir, tmp_path_factory):
-    """Speech (macOS 'say', starting at 2 s) and a video whose audio track is silent."""
-    if not shutil.which("say"):
-        pytest.skip("macOS 'say' not available")
+    """Generate real English speech starting at 2 s, plus a silent audio track."""
     d = media_dir
-    tmp = tmp_path_factory.mktemp("say")
-    subprocess.run(["say", "-o", str(tmp / "speech.aiff"), SENTENCE], check=True)
+    tmp = tmp_path_factory.mktemp("speech")
+    if shutil.which("say"):
+        speech = tmp / "speech.aiff"
+        subprocess.run(["say", "-o", str(speech), SENTENCE], check=True)
+    else:
+        speech = tmp / "speech.wav"
+        ffmpeg("-f", "lavfi", "-i", f"flite=text='{SENTENCE}':voice=slt", str(speech))
+    # Bound both tracks and avoid encoder lookahead stalls on Windows.
     ffmpeg("-f", "lavfi", "-i", "color=c=black:s=320x240:d=12:r=25", "-i",
-           str(tmp / "speech.aiff"), "-af", "adelay=2000|2000,apad", "-shortest",
-           "-c:v", "libx264", "-pix_fmt", "yuv420p", "-c:a", "aac", str(d / "speech.mp4"))
+           str(speech), "-af", "adelay=2000:all=1,apad=whole_dur=12", "-t", "12",
+           "-c:v", "libx264", "-preset", "ultrafast", "-pix_fmt", "yuv420p",
+           "-c:a", "aac", "-ar", "48000", str(d / "speech.mp4"))
     ffmpeg("-f", "lavfi", "-i", "color=c=gray:s=320x240:d=6:r=25", "-f", "lavfi", "-i",
-           "anullsrc=r=44100:cl=stereo", "-shortest", "-c:v", "libx264",
+           "anullsrc=r=44100:cl=stereo:d=6", "-t", "6", "-c:v", "libx264",
            "-pix_fmt", "yuv420p", "-c:a", "aac", str(d / "quiet.mp4"))
     return d
 

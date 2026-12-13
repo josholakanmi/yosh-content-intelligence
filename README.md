@@ -29,10 +29,10 @@ cd ~/Desktop/yosh-content-intelligence
 python3.12 -m venv .venv
 .venv/bin/pip install -r requirements-dev.txt
 .venv/bin/python scripts/get_models.py
-.venv/bin/python -m pytest        # 142 tests; uses FFmpeg and, if installed, headless Chrome
+.venv/bin/python -m pytest        # uses FFmpeg and headless Chrome
 ```
 
-**Windows** (PowerShell; reopen it after the installs). Not yet tested on Windows.
+**Windows** (PowerShell; reopen it after the installs).
 
 ```powershell
 winget install Python.Python.3.12 Gyan.FFmpeg Git.Git
@@ -46,6 +46,21 @@ py -3.12 -m venv .venv
 For transcription on Windows, download `whisper-bin-x64.zip` (version 1.9.6) from the
 whisper.cpp GitHub releases, unzip it (for example to `C:\tools\whisper`) and set
 `YCI_WHISPER_CLI` to its `whisper-cli.exe` in the client config below.
+
+### Running the full suite on Windows
+
+Install Google Chrome and an FFmpeg build with the `flite` filter for synthetic speech.
+The tests use Playwright with installed Chrome and disposable contexts. All page requests
+are intercepted locally. Set `YCI_CHROME` to select a different Chrome executable.
+
+The tests automatically detect `whisper\Release\whisper-cli.exe` in the checkout.
+For another install, set `$env:YCI_WHISPER_CLI` to the full executable path first.
+Install the speech and VAD models with the setup script above.
+
+```powershell
+.venv\Scripts\python -m pip install -r requirements-dev.txt
+.venv\Scripts\python -m pytest -q -rs
+```
 
 To update later: `git pull`, then reinstall requirements if they changed.
 

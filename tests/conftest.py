@@ -1,4 +1,5 @@
 import base64
+import os
 import subprocess
 from pathlib import Path
 
@@ -6,6 +7,11 @@ import pytest
 
 from yci.config import Settings
 from yci.service import Service
+
+# Mirror the Windows MCP launcher's Whisper path, including for stdio subprocesses.
+_local_whisper = Path(__file__).resolve().parents[1] / "whisper/Release/whisper-cli.exe"
+if os.name == "nt" and _local_whisper.is_file():
+    os.environ.setdefault("YCI_WHISPER_CLI", str(_local_whisper))
 
 
 def ffmpeg(*args: str) -> None:
@@ -52,8 +58,10 @@ def outside_dir(tmp_path_factory) -> Path:
 
 @pytest.fixture()
 def settings(media_dir, tmp_path) -> Settings:
+    tools = Settings.from_env()
     return Settings(media_roots=[media_dir], output_root=tmp_path / "exports",
-                    work_root=tmp_path / "work")
+                    work_root=tmp_path / "work", whisper_cli=tools.whisper_cli,
+                    whisper_model=tools.whisper_model, vad_model=tools.vad_model)
 
 
 @pytest.fixture()

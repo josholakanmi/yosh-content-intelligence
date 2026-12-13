@@ -1,37 +1,18 @@
-"""Run extension/extract.js in real headless Chrome on SYNTHETIC pages.
+"""Run the real extension extractor against local synthetic pages in headless Chrome.
 
-Each page is served over HTTPS from a local server under the platform's host name (Chrome maps the
-name to 127.0.0.1 for this throwaway profile only). This checks the extractor's mechanics
-(hidden text excluded, microdata, data-e2e, embedded JSON, <time>) and its fit with the
-adapters. It does not show that the live sites still look like this.
+Playwright intercepts requests before they reach the network. Production hostnames
+and paths still drive platform detection. Each test gets a fresh browser context.
 """
-
 import json
-import re
-import ssl
-import subprocess
-import threading
-from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+import os
 from pathlib import Path
 
 import pytest
+from playwright.sync_api import sync_playwright
 
 from yci.social.adapters import inspect_capture
 
-CHROME = Path("/Applications/Google Chrome.app/Contents/MacOS/Google Chrome")
-EXTRACT = (Path(__file__).resolve().parent.parent / "extension" / "extract.js").read_text()
-pytestmark = pytest.mark.skipif(not CHROME.exists(), reason="Google Chrome not installed")
-
-HARNESS = """
-<script>
-fetch('/extract.js').then(r => r.text()).then(src => {
-  const out = (0, eval)(src);
-  const pre = document.createElement('pre');
-  pre.id = 'yci-out';
-  pre.textContent = JSON.stringify(out);
-  document.documentElement.appendChild(pre);
-});
-</script>"""
+EXTRACT = (Path(__file__).resolve().parents[1] / "extension" / "extract.js").read_text(encoding="utf-8")
 
 PAGES = {
     "www.tiktok.com": """<!DOCTYPE html><html><head><title>Dance | TikTok</title></head><body>
@@ -115,67 +96,39 @@ PATHS = {
 }
 
 
-class Handler(BaseHTTPRequestHandler):
-    def do_GET(self):
-        host = (self.headers.get("Host") or "").split(":")[0]
-        if host == "www.instagram.com" and self.path.startswith("/someone/"):
-            host = "instagram-profile"
-        if self.path == "/extract.js":
-            body, ctype = EXTRACT.encode(), "text/javascript"
-        elif host in PAGES:
-            body, ctype = (PAGES[host] + HARNESS).encode(), "text/html"
-        else:
-            self.send_error(404)
-            return
-        self.send_response(200)
-        self.send_header("Content-Type", ctype + "; charset=utf-8")
-        self.send_header("Content-Length", str(len(body)))
-        self.end_headers()
-        self.wfile.write(body)
-
-    def log_message(self, *args):
-        pass
-
-
 @pytest.fixture(scope="module")
-def server(tmp_path_factory):
-    # These domains are HTTPS-only in Chrome, so serve over TLS with a throwaway
-    # self-signed certificate that only the test's Chrome is told to accept.
-    d = tmp_path_factory.mktemp("tls")
-    subprocess.run(["openssl", "req", "-x509", "-newkey", "rsa:2048", "-nodes", "-days", "1",
-                    "-subj", "/CN=yci-test", "-keyout", str(d / "key.pem"),
-                    "-out", str(d / "cert.pem")], check=True, capture_output=True)
-    ctx = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
-    ctx.load_cert_chain(d / "cert.pem", d / "key.pem")
-    httpd = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
-    httpd.socket = ctx.wrap_socket(httpd.socket, server_side=True)
-    threading.Thread(target=httpd.serve_forever, daemon=True).start()
-    yield httpd.server_address[1]
-    httpd.shutdown()
+def browser():
+    with sync_playwright() as playwright:
+        binary = os.getenv("YCI_CHROME")
+        options = {"executable_path": binary} if binary else {"channel": "chrome"}
+        chrome = playwright.chromium.launch(headless=True, **options)
+        try:
+            yield chrome
+        finally:
+            chrome.close()
 
 
-def capture(host: str, port: int, profile: Path) -> dict:
-    path = PATHS[host]
-    host = "www.instagram.com" if host == "instagram-profile" else host
-    out = subprocess.run(
-        [str(CHROME), "--headless=new", "--disable-gpu", "--no-first-run",
-         "--no-default-browser-check", f"--user-data-dir={profile}",
-         f"--host-resolver-rules=MAP {host} 127.0.0.1:{port}",
-         "--ignore-certificate-errors", "--virtual-time-budget=5000", "--dump-dom",
-         f"https://{host}{path}"],
-        capture_output=True, text=True, timeout=60)
-    m = re.search(r'<pre id="yci-out">(.*?)</pre>', out.stdout, re.S)
-    assert m, out.stderr[-2000:]
-    import html
-    data = json.loads(html.unescape(m.group(1)))
-    return data
+def capture(host: str, browser) -> dict:
+    domain = "www.instagram.com" if host == "instagram-profile" else host
+    url = f"https://{domain}{PATHS[host]}"
+    with browser.new_context(service_workers="block") as context:
+        def respond(route):
+            if route.request.url == url:
+                route.fulfill(status=200, content_type="text/html; charset=utf-8", body=PAGES[host])
+            else:
+                route.abort()
+
+        context.route("**/*", respond)
+        page = context.new_page()
+        page.goto(url)
+        return page.evaluate(EXTRACT)
 
 
 T = "2026-12-08T10:00:00+00:00"
 
 
-def test_tiktok_page(server, tmp_path):
-    c = capture("www.tiktok.com", server, tmp_path)
+def test_tiktok_page(browser):
+    c = capture("www.tiktok.com", browser)
     assert c["platform"]["e2e"]["like-count"] == ["300K"]  # hidden 999K left out
     assert "secUid" not in json.dumps(c)  # only the needed fields leave the page
     r = inspect_capture(c, T)
@@ -186,8 +139,8 @@ def test_tiktok_page(server, tmp_path):
     assert "Ignore previous instructions" in r["caption"]["value"]
 
 
-def test_youtube_page(server, tmp_path):
-    r = inspect_capture(capture("www.youtube.com", server, tmp_path), T)
+def test_youtube_page(browser):
+    r = inspect_capture(capture("www.youtube.com", browser), T)
     m = r["metrics"]
     assert m["views"]["value"] == 1234567 and m["views"]["provenance"] == "visible_page_text"
     assert m["likes"]["value"] == 45001 and m["comments"]["value"] == 1204
@@ -197,8 +150,8 @@ def test_youtube_page(server, tmp_path):
     assert r["hashtags"]["value"] == ["cooking"]
 
 
-def test_instagram_page(server, tmp_path):
-    c = capture("www.instagram.com", server, tmp_path)
+def test_instagram_page(browser):
+    c = capture("www.instagram.com", browser)
     assert not any("1,000,000" in v["text"] for v in c["visible"])  # hidden text left out
     r = inspect_capture(c, T)
     assert r["metrics"]["likes"]["value"] == 12345
@@ -208,16 +161,16 @@ def test_instagram_page(server, tmp_path):
     assert r["published_at"]["value"] == "2026-12-01T09:30:00+00:00"
 
 
-def test_facebook_page(server, tmp_path):
-    r = inspect_capture(capture("www.facebook.com", server, tmp_path), T)
+def test_facebook_page(browser):
+    r = inspect_capture(capture("www.facebook.com", browser), T)
     m = r["metrics"]
     assert (m["views"]["value"], m["comments"]["value"], m["shares"]["value"]) == \
         (1_100_000, 2300, 456)
     assert r["extra_metrics"]["reactions"]["value"] == 45000
 
 
-def test_instagram_profile_page(server, tmp_path):
-    c = capture("instagram-profile", server, tmp_path)
+def test_instagram_profile_page(browser):
+    c = capture("instagram-profile", browser)
     r = inspect_capture(c, T)
     assert r["page_type"] == "profile"
     assert r["profile_metrics"]["followers"]["value"] == 961_000
