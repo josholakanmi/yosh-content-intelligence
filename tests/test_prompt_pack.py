@@ -64,8 +64,8 @@ def test_schema_and_valid_pack_exports(service, refs):
     result = service.validate(pack(refs))
     assert result["valid"], errors(result)
     out = service.export(pack(refs))
-    assert out["exported"] and out["path"].endswith("/prompt_pack/Lantern-walk.json")
-    saved = json.loads(open(out["path"]).read())
+    assert out["exported"] and out["path"] == str(service.settings.output_root / "prompt_pack/Lantern-walk.json")
+    saved = json.loads(open(out["path"], encoding="utf-8").read())
     assert [f["position"] for f in saved["shots"][0]["frames"]] == ["start", "end"]
 
 

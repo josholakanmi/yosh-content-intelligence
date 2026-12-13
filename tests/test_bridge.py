@@ -85,7 +85,22 @@ async def paired(bridge, selection=SELECTION):
 def test_token_file_is_private_and_stable(work):
     a = load_token(work)
     assert load_token(work) == a and len(a) >= 24
-    assert oct((work / "bridge_token").stat().st_mode & 0o777) == "0o600"
+    path = work / "bridge_token"
+    if os.name == "nt":
+        import subprocess
+        acl = subprocess.check_output([
+            "powershell.exe", "-NoProfile", "-NonInteractive", "-Command",
+            "[IO.File]::GetAccessControl($env:YCI_TEST_TOKEN)."
+            "GetSecurityDescriptorSddlForm([Security.AccessControl.AccessControlSections]::Access)"
+        ], env={**os.environ, "YCI_TEST_TOKEN": str(path)}, text=True)
+        # Some Windows containers retain SYSTEM and Administrators entries.
+        import re
+        trustees = re.findall(r"\(A;[^;]*;FA;;;([^)]+)\)", acl)
+        assert "OW" in trustees
+        assert set(trustees) <= {"OW", "SY", "BA"}
+        assert len(trustees) == acl.count("(")
+    else:
+        assert path.stat().st_mode & 0o777 == 0o600
 
 
 def test_inspect_round_trip(work):

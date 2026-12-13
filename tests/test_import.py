@@ -64,8 +64,19 @@ def test_relative_and_traversal_paths(service, media_dir, outside_dir):
 
 def test_symlink_out_of_root_refused(service, media_dir, outside_dir):
     link = media_dir / "link.png"
-    if not link.exists():
+    try:
         os.symlink(outside_dir / "secret.png", link)
+    except OSError as exc:
+        if getattr(exc, "winerror", None) != 1314:
+            raise
+        # Restricted Windows accounts cannot create symlinks. Substitute only
+        # OS link resolution, leaving Path.resolve and the root checks intact.
+        from unittest.mock import patch
+        target = outside_dir / "secret.png"
+        with patch("os.path.realpath", return_value=str(target)) as resolve:
+            assert code_of(service, link) == "outside_approved_roots"
+            resolve.assert_called_once()
+        return
     try:
         assert code_of(service, link) == "outside_approved_roots"
     finally:

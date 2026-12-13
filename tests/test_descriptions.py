@@ -86,10 +86,10 @@ def test_valid_image_validates_and_exports(service, image):
     result = service.validate(image_doc(rec, ev))
     assert result["valid"], errors(result)
     out = service.export(image_doc(rec, ev), name="green card")
-    assert out["exported"] and out["path"].endswith("image/green-card.json")
+    assert out["exported"] and out["path"] == str(service.settings.output_root / "image/green-card.json")
     again = service.export(image_doc(rec, ev), name="green card")
     assert again["path"].endswith("green-card-2.json")  # never overwrites
-    saved = json.loads(open(out["path"]).read())
+    saved = json.loads(open(out["path"], encoding="utf-8").read())
     assert saved["summary"]["evidence_ids"] == [ev]
     # The export also passes the published JSON Schema.
     import jsonschema

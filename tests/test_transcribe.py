@@ -1,6 +1,7 @@
 """Transcription with the real whisper.cpp and model (skipped if they are not installed)."""
 
 import asyncio
+import sys
 import shutil
 import subprocess
 from pathlib import Path
@@ -80,7 +81,7 @@ def test_video_without_audio_track(service, media_dir):
     assert result["status"] == "no_audio_track" and result["elapsed_seconds"] == 0.0
 
 
-def test_missing_model_and_silent_failure(media_dir, tmp_path):
+def test_missing_model_and_silent_failure(media_dir, tmp_path, monkeypatch):
     base = dict(media_roots=[media_dir], output_root=tmp_path / "o", work_root=tmp_path / "w",
                 bridge_port=0)
     svc = Service(Settings(**base, whisper_model=tmp_path / "nope.bin"))
@@ -90,12 +91,18 @@ def test_missing_model_and_silent_failure(media_dir, tmp_path):
     assert e.value.code == "missing_model"
 
     # A transcriber that exits 0 without writing anything must not look like "no speech".
-    fake = tmp_path / "fake-whisper"
-    fake.write_text("#!/bin/sh\nexit 0\n")
-    fake.chmod(0o755)
+    from yci import transcribe as module
+    real_run = module._run
+
+    async def run_without_transcript(cmd, **kwargs):
+        if cmd[0] == sys.executable:
+            cmd = [sys.executable, "-c", "pass"]
+        return await real_run(cmd, **kwargs)
+
+    monkeypatch.setattr(module, "_run", run_without_transcript)
     model = tmp_path / "m.bin"
     model.write_bytes(b"x")
-    svc = Service(Settings(**base, whisper_cli=str(fake), whisper_model=model,
+    svc = Service(Settings(**base, whisper_cli=sys.executable, whisper_model=model,
                            vad_model=model))
     rec = svc.media.import_file(str(media_dir / "clip.mp4"))
     with pytest.raises(MediaError) as e:

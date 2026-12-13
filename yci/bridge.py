@@ -54,6 +54,29 @@ class BridgeError(Exception):
         self.message = message
 
 
+def _protect_windows_token(path: Path) -> None:
+    """Disable inherited access and grant full control only to the file owner."""
+    import ctypes as ct
+    from ctypes import wintypes as wt
+
+    security = ct.WinDLL("advapi32", use_last_error=True)
+    convert = security.ConvertStringSecurityDescriptorToSecurityDescriptorW
+    convert.argtypes = [wt.LPCWSTR, wt.DWORD, ct.POINTER(ct.c_void_p), ct.c_void_p]
+    convert.restype = wt.BOOL
+    apply_acl = security.SetFileSecurityW
+    apply_acl.argtypes = [wt.LPCWSTR, wt.DWORD, ct.c_void_p]
+    apply_acl.restype = wt.BOOL
+    descriptor = ct.c_void_p()
+    if not convert("D:P(A;;FA;;;OW)", 1, ct.byref(descriptor), None):
+        raise ct.WinError(ct.get_last_error())
+    try:
+        # PROTECTED_DACL_SECURITY_INFORMATION | DACL_SECURITY_INFORMATION
+        if not apply_acl(str(path), 0x80000004, descriptor):
+            raise ct.WinError(ct.get_last_error())
+    finally:
+        ct.windll.kernel32.LocalFree(descriptor)
+
+
 def load_token(work_root: Path) -> str:
     path = work_root / TOKEN_FILE
     work_root.mkdir(parents=True, exist_ok=True)
@@ -64,6 +87,8 @@ def load_token(work_root: Path) -> str:
             pass
         else:
             with os.fdopen(fd, "w") as f:
+                if os.name == "nt":
+                    _protect_windows_token(path)
                 # Letters and digits only, so a double-click in Terminal selects it all.
                 f.write(secrets.token_hex(16))
     token = path.read_text().strip()

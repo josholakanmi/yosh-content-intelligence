@@ -145,8 +145,8 @@ def test_pairs_an_exported_description(service, store):
     assert "creative" not in out["rows"][1]
 
     saved_file = service.save_json("comparison", out, "../../week 1")
-    assert saved_file["path"].endswith("/comparison/week-1.json")
-    assert json.loads(open(saved_file["path"]).read())["kind"] == "comparison"
+    assert saved_file["path"] == str(service.settings.output_root / "comparison/week-1.json")
+    assert json.loads(open(saved_file["path"], encoding="utf-8").read())["kind"] == "comparison"
 
 
 @pytest.mark.parametrize("name", ["missing", "../video/red-blue", "/etc/passwd"])

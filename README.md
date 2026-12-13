@@ -1,5 +1,7 @@
 # Yosh Content Intelligence MCP
 
+See [Niche research and full-frame measurement](docs/research-library.md) for local JSON, automatic capture and creative review.
+
 A local MCP server that lets Claude (and other MCP clients) look at your own videos and
 images and turn them into validated, structured JSON descriptions. It can also read the
 public engagement of one post you select in Chrome. Spec: [docs/PRD.md](docs/PRD.md).
